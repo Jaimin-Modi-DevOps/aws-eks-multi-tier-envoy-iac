@@ -1,6 +1,9 @@
-aws_region   = "eu-north-1"
-project_name = "fastapi-eks-platform"
-cluster_name = "fastapi-eks-cluster"
-
-# Run `curl -s https://checkip.amazonaws.com` and append /32
-admin_cidr = "203.0.113.10/32"
+aws_region                = "eu-north-1"
+project_name              = "fastapi-eks-platform"
+cluster_name              = "fastapi-eks-cluster"
+admin_cidr                = "110.226.114.248/32"
+jumpbox_key_name          = "personal-eks-jumpbox"
+jumpbox_ssh_key_path      = "~/.ssh/personal-eks-jumpbox.pem"
+domain_name               = "yourdomain.com"
+prod_node_desired_size    = 1
+staging_node_desired_size = 1
