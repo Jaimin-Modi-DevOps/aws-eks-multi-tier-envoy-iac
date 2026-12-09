@@ -1,0 +1,6 @@
+aws_region   = "eu-north-1"
+project_name = "fastapi-eks-platform"
+cluster_name = "fastapi-eks-cluster"
+
+# Run `curl -s https://checkip.amazonaws.com` and append /32
+admin_cidr = "203.0.113.10/32"
