@@ -1,0 +1,23 @@
+---
+- name: Teardown Kubernetes LoadBalancers & Add-ons Before Terraform Destroy
+  hosts: jumpbox
+  become: false
+  tasks:
+    - name: Delete Envoy Gateway resources (releases AWS NLB)
+      ansible.builtin.command: kubectl delete -f /tmp/envoy-gateway.yml --ignore-not-found=true
+      changed_when: true
+
+    - name: Uninstall Envoy Gateway Helm release
+      ansible.builtin.command: helm uninstall eg -n envoy-gateway-system
+      failed_when: false
+      changed_when: true
+
+    - name: Uninstall AWS Load Balancer Controller Helm release
+      ansible.builtin.command: helm uninstall aws-load-balancer-controller -n kube-system
+      failed_when: false
+      changed_when: true
+
+    - name: Uninstall Metrics Server Helm release
+      ansible.builtin.command: helm uninstall metrics-server -n kube-system
+      failed_when: false
+      changed_when: true

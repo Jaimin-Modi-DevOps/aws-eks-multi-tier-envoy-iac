@@ -1,0 +1,13 @@
+---
+- name: Create monitoring namespace
+  ansible.builtin.command: kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+  changed_when: true
+
+- name: Add Prometheus community Helm repository
+  ansible.builtin.command: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+  register: prom_repo
+  changed_when: "'has been added' in prom_repo.stdout"
+
+- name: Update Helm repositories
+  ansible.builtin.command: helm repo update
+  changed_when: false

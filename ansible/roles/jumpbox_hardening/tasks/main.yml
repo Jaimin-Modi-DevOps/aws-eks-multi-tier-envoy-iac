@@ -1,0 +1,154 @@
+---
+- name: Update apt cache and install security & CLI dependencies
+  ansible.builtin.apt:
+    name:
+      - curl
+      - unzip
+      - jq
+      - git
+      - ufw
+      - fail2ban
+      - unattended-upgrades
+      - ca-certificates
+      - apt-transport-https
+      - python3-pip
+      - python3-kubernetes
+    state: present
+    update_cache: true
+
+- name: Harden SSH daemon configuration (disable root login & password auth)
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    state: present
+    validate: "/usr/sbin/sshd -t -f %s"
+  loop:
+    - { regexp: "^#?PermitRootLogin", line: "PermitRootLogin no" }
+    - { regexp: "^#?PasswordAuthentication", line: "PasswordAuthentication no" }
+    - { regexp: "^#?PubkeyAuthentication", line: "PubkeyAuthentication yes" }
+    - { regexp: "^#?X11Forwarding", line: "X11Forwarding no" }
+  notify: Restart sshd
+
+- name: Configure UFW default deny incoming and allow outgoing
+  community.general.ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - { direction: "incoming", policy: "deny" }
+    - { direction: "outgoing", policy: "allow" }
+
+- name: Allow SSH (port 22) in UFW
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+
+- name: Enable UFW firewall
+  community.general.ufw:
+    state: enabled
+
+- name: Ensure fail2ban is enabled and running
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: Check if AWS CLI v2 is already installed
+  ansible.builtin.command: aws --version
+  register: aws_cli_check
+  changed_when: false
+  failed_when: false
+
+- name: Install AWS CLI v2 (ARM64)
+  when: aws_cli_check.rc != 0
+  block:
+    - name: Download AWS CLI v2 ARM64 installer
+      ansible.builtin.get_url:
+        url: "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip"
+        dest: "/tmp/awscliv2.zip"
+        mode: "0644"
+
+    - name: Extract AWS CLI v2 archive
+      ansible.builtin.unarchive:
+        src: "/tmp/awscliv2.zip"
+        dest: "/tmp"
+        remote_src: true
+
+    - name: Run AWS CLI v2 installer
+      ansible.builtin.command: /tmp/aws/install --update
+      args:
+        creates: /usr/local/bin/aws
+
+    - name: Clean up AWS CLI installer files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/awscliv2.zip
+        - /tmp/aws
+
+- name: Install kubectl v1.32.3 (ARM64)
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/v1.32.3/bin/linux/arm64/kubectl"
+    dest: "/usr/local/bin/kubectl"
+    mode: "0755"
+
+- name: Check if Helm is installed
+  ansible.builtin.command: helm version --short
+  register: helm_check
+  changed_when: false
+  failed_when: false
+
+- name: Install Helm 3
+  when: helm_check.rc != 0
+  ansible.builtin.shell: |
+    curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Check if k9s is installed
+  ansible.builtin.command: k9s version --short
+  register: k9s_check
+  changed_when: false
+  failed_when: false
+
+- name: Install k9s v0.40.10 (ARM64)
+  when: k9s_check.rc != 0
+  block:
+    - name: Download k9s ARM64 archive
+      ansible.builtin.get_url:
+        url: "https://github.com/derailed/k9s/releases/download/v0.40.10/k9s_Linux_arm64.tar.gz"
+        dest: "/tmp/k9s.tar.gz"
+        mode: "0644"
+
+    - name: Extract k9s binary
+      ansible.builtin.unarchive:
+        src: "/tmp/k9s.tar.gz"
+        dest: "/usr/local/bin"
+        include: ["k9s"]
+        remote_src: true
+        mode: "0755"
+
+    - name: Remove k9s tarball
+      ansible.builtin.file:
+        path: "/tmp/k9s.tar.gz"
+        state: absent
+
+- name: Generate kubeconfig for ubuntu user via Jumpbox IAM Role
+  become: false
+  ansible.builtin.command: >
+    aws eks update-kubeconfig
+    --region {{ aws_region }}
+    --name {{ eks_cluster_name }}
+  changed_when: true
+
+- name: Verify kubectl connectivity from Jumpbox to EKS API
+  become: false
+  ansible.builtin.command: kubectl get nodes -o wide
+  register: eks_nodes
+  changed_when: false
+
+- name: Display connected EKS nodes
+  ansible.builtin.debug:
+    var: eks_nodes.stdout_lines

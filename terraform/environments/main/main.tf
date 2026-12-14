@@ -12,7 +12,6 @@ terraform {
     }
   }
 
-  # Replace <YOUR_BOOTSTRAP_BUCKET_NAME> with the output from terraform/bootstrap
   backend "s3" {
     bucket         = "fastapi-eks-platform-tfstate-bc3d20b0"
     key            = "environments/main/terraform.tfstate"
@@ -34,7 +33,7 @@ provider "aws" {
   }
 }
 
-# Day 1: Network & Perimeter Security Layers
+# Days 1–2: Network & Perimeter Security Layers
 module "vpc" {
   source = "../../modules/vpc"
 
@@ -55,4 +54,34 @@ module "security" {
   admin_cidr     = var.admin_cidr
 }
 
-# Days 3–6 modules (jumpbox, eks, rds, dns_tls) will be appended below next
+# Day 3: Jumpbox & Amazon EKS Cluster
+module "jumpbox" {
+  source = "../../modules/jumpbox"
+
+  project_name     = var.project_name
+  cluster_name     = var.cluster_name
+  public_subnet_id = module.vpc.public_subnet_ids[0]
+  jumpbox_sg_id    = module.security.jumpbox_sg_id
+  key_name         = var.jumpbox_key_name
+}
+
+module "eks" {
+  source = "../../modules/eks"
+
+  cluster_name    = var.cluster_name
+  cluster_version = var.cluster_version
+
+  vpc_id             = module.vpc.vpc_id
+  private_subnet_ids = module.vpc.private_subnet_ids
+  eks_nodes_sg_id    = module.security.eks_nodes_sg_id
+  jumpbox_sg_id      = module.security.jumpbox_sg_id
+
+  endpoint_public_access_cidrs = [
+    var.admin_cidr,
+    "${module.jumpbox.jumpbox_public_ip}/32"
+  ]
+
+  jumpbox_role_arn          = module.jumpbox.jumpbox_role_arn
+  prod_node_desired_size    = var.prod_node_desired_size
+  staging_node_desired_size = var.staging_node_desired_size
+}

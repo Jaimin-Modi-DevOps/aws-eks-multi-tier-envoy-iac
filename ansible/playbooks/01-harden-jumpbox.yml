@@ -1,0 +1,6 @@
+---
+- name: Day 4 - Harden ARM64 Jumpbox & Configure EKS CLI Tooling
+  hosts: jumpbox
+  become: true
+  roles:
+    - jumpbox_hardening

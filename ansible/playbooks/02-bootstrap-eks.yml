@@ -1,0 +1,59 @@
+---
+- name: Day 4 - Bootstrap Core EKS Add-ons & Envoy Gateway
+  hosts: jumpbox
+  become: false
+  vars:
+    vpc_id: "vpc-09816cab8c1296a50"
+    alb_controller_role_arn: "arn:aws:iam::475952868103:role/fastapi-eks-cluster-alb-controller"
+    alb_chart_version: "3.7.1"
+
+  tasks:
+    - name: Add required Helm repositories
+      ansible.builtin.command: "helm repo add {{ item.name }} {{ item.url }}"
+      loop:
+        - { name: "metrics-server", url: "https://kubernetes-sigs.github.io/metrics-server/" }
+        - { name: "eks", url: "https://aws.github.io/eks-charts" }
+      register: repo_add
+      changed_when: "'has been added' in repo_add.stdout"
+
+    - name: Update Helm repositories
+      ansible.builtin.command: helm repo update
+      changed_when: false
+
+    - name: Install or upgrade Metrics Server
+      ansible.builtin.command: >
+        helm upgrade --install metrics-server metrics-server/metrics-server
+        --namespace kube-system
+        --set replicas=1
+        --wait
+      changed_when: true
+
+    - name: Apply IRSA ServiceAccount for AWS Load Balancer Controller
+      ansible.builtin.shell: |
+        cat <<INNER_EOF | kubectl apply -f -
+        apiVersion: v1
+        kind: ServiceAccount
+        metadata:
+          name: aws-load-balancer-controller
+          namespace: kube-system
+          annotations:
+            eks.amazonaws.com/role-arn: {{ alb_controller_role_arn }}
+        INNER_EOF
+      changed_when: true
+
+    - name: Install or upgrade AWS Load Balancer Controller
+      ansible.builtin.command: >
+        helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller
+        --namespace kube-system
+        --version {{ alb_chart_version }}
+        --set clusterName={{ eks_cluster_name }}
+        --set serviceAccount.create=false
+        --set serviceAccount.name=aws-load-balancer-controller
+        --set region={{ aws_region }}
+        --set vpcId={{ vpc_id }}
+        --set replicaCount=1
+        --wait
+      changed_when: true
+
+  roles:
+    - envoy_gateway

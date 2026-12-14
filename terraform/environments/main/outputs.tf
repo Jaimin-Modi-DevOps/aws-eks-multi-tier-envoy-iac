@@ -42,3 +42,23 @@ output "rds_sg_id" {
   description = "Private RDS Security Group ID"
   value       = module.security.rds_sg_id
 }
+
+output "jumpbox_instance_id" {
+  description = "EC2 Instance ID of the Jumpbox"
+  value       = module.jumpbox.jumpbox_instance_id
+}
+
+output "jumpbox_public_ip" {
+  description = "Elastic IP address of the Jumpbox"
+  value       = module.jumpbox.jumpbox_public_ip
+}
+
+output "eks_cluster_name" {
+  description = "Provisioned Amazon EKS cluster name"
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_endpoint" {
+  description = "Amazon EKS Kubernetes API endpoint URL"
+  value       = module.eks.cluster_endpoint
+}

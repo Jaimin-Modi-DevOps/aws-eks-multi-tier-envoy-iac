@@ -1,0 +1,28 @@
+---
+- name: Install or upgrade Envoy Gateway (includes Gateway API CRDs)
+  ansible.builtin.command: >
+    helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm
+    --version v1.10.1
+    --namespace envoy-gateway-system
+    --create-namespace
+    --wait
+  changed_when: true
+
+- name: Render Envoy GatewayClass and platform Gateway manifest
+  ansible.builtin.template:
+    src: gateway.yml.j2
+    dest: /tmp/envoy-gateway.yml
+    mode: "0644"
+
+- name: Apply GatewayClass and platform Gateway
+  ansible.builtin.command: kubectl apply -f /tmp/envoy-gateway.yml
+  changed_when: true
+
+- name: Verify Gateway status
+  ansible.builtin.command: kubectl get gateway -n envoy-gateway-system
+  register: gateway_status
+  changed_when: false
+
+- name: Display Envoy Gateway status
+  ansible.builtin.debug:
+    var: gateway_status.stdout_lines

@@ -1,0 +1,7 @@
+---
+- name: Configure Multi-Tenant Namespaces, Isolation & Observability
+  hosts: jumpbox
+  become: false
+  roles:
+    - k8s_segregation
+    - observability
